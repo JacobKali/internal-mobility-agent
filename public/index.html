@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Internal Mobility Agent – Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: { DEFAULT: '#0b1220', card: '#111827', subtle: '#0f172a' },
+            accent: { DEFAULT: '#60a5fa', soft: '#93c5fd' }
+          },
+          boxShadow: { card: '0 10px 25px -8px rgba(0, 0, 0, 0.45)' }
+        }
+      }
+    }
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    html, body { height: 100%; }
+    .scrollbar::-webkit-scrollbar { width: 10px; }
+    .scrollbar::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 8px; }
+  </style>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com; connect-src 'self'; img-src 'self' data:;">
+</head>
+<body class="bg-bg text-slate-200 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useRef, useState } = React;
+
+    function Badge({ children }) {
+      return (
+        <span className="inline-flex items-center rounded-full bg-slate-800/70 px-2.5 py-0.5 text-xs font-medium text-slate-200 ring-1 ring-slate-600/40">
+          {children}
+        </span>
+      );
+    }
+
+    function Reason({ text }) { return (<li className="text-sm text-slate-200 font-semibold leading-snug list-disc ml-5">{text}</li>); }
+
+    function CandidateCard({ c }) {
+      return (
+        <div className="rounded-2xl bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4 flex flex-col gap-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h4 className="text-base font-semibold text-white">{c.name}</h4>
+              <p className="text-sm text-slate-300">{c.title} {c.department ? `· ${c.department}` : ''}</p>
+            </div>
+            <div className="text-right">
+              {typeof c.confidence === 'number' && (<Badge>{Math.round(c.confidence * 100)}% match</Badge>)}
+            </div>
+          </div>
+          {Array.isArray(c.reasons) && c.reasons.length > 0 && (
+            <ul className="mt-1 space-y-1">
+              {c.reasons.map((r, i) => <Reason key={i} text={r} />)}
+            </ul>
+          )}
+        </div>
+      );
+    }
+
+    function AssistantBubble({ text, candidates, nextSteps, guidance, latencySec, toolCallCount }) {
+      return (
+        <div className="flex gap-3 items-start">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/20 ring-1 ring-blue-400/40">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-blue-300">
+              <path d="M12 2l3 7h7l-5.5 4 2 7-6.5-4.5L5.5 20l2-7L2 9h7l3-7z" stroke="currentColor" strokeWidth="1.2"/>
+            </svg>
+          </div>
+          <div className="flex-1">
+            {text && (
+              <div className="rounded-2xl rounded-tl-none bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4 whitespace-pre-wrap leading-relaxed">
+                {text}
+              </div>
+            )}
+            {Array.isArray(candidates) && candidates.length > 0 && (
+              <div className="grid md:grid-cols-2 gap-3 mt-3">
+                {candidates.map((c, i) => <CandidateCard key={c.id || i} c={c} />)}
+              </div>
+            )}
+            {Array.isArray(nextSteps) && nextSteps.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4">
+                <h4 className="text-sm font-semibold text-white mb-2">Next steps</h4>
+                <ul className="list-disc ml-5 space-y-1">
+                  {nextSteps.map((s, i) => (<li key={i} className="text-sm text-slate-300">{s}</li>))}
+                </ul>
+              </div>
+            )}
+            {guidance && (Array.isArray(guidance.criteria) || Array.isArray(guidance.suggested_data_sources)) && (
+              <div className="mt-3 grid md:grid-cols-2 gap-3">
+                {Array.isArray(guidance.criteria) && guidance.criteria.length > 0 && (
+                  <div className="rounded-2xl bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4">
+                    <h4 className="text-sm font-semibold text-white mb-2">Selection criteria</h4>
+                    <ul className="list-disc ml-5 space-y-1">
+                      {guidance.criteria.map((s, i) => (<li key={i} className="text-sm text-slate-300">{s}</li>))}
+                    </ul>
+                  </div>
+                )}
+                {Array.isArray(guidance.suggested_data_sources) && guidance.suggested_data_sources.length > 0 && (
+                  <div className="rounded-2xl bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4">
+                    <h4 className="text-sm font-semibold text-white mb-2">Suggested data sources</h4>
+                    <ul className="list-disc ml-5 space-y-1">
+                      {guidance.suggested_data_sources.map((s, i) => (<li key={i} className="text-sm text-slate-300">{s}</li>))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+            {typeof latencySec === 'number' && (
+              <div className="mt-2 text-xs text-slate-400">latency: {latencySec.toFixed(2)}s {typeof toolCallCount === 'number' ? `· # tool calls: ${toolCallCount}` : ''}</div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function UserBubble({ text }) {
+      return (
+        <div className="flex gap-3 items-start justify-end">
+          <div className="flex-1 max-w-[85%]">
+            <div className="rounded-2xl rounded-tr-none bg-slate-800 ring-1 ring-white/5 shadow-card p-4 whitespace-pre-wrap">
+              {text}
+            </div>
+          </div>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-700/60 ring-1 ring-white/10">
+            <span className="text-sm font-semibold">You</span>
+          </div>
+        </div>
+      );
+    }
+
+    function useAutoScroll(dep) {
+      const ref = useRef(null);
+      React.useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [dep]);
+      return ref;
+    }
+
+    function TypingBubble(){
+      return (
+        <div className="flex gap-3 items-start">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/20 ring-1 ring-blue-400/40">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-blue-300">
+              <circle cx="6" cy="12" r="1.6" fill="currentColor"/>
+              <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+              <circle cx="18" cy="12" r="1.6" fill="currentColor"/>
+            </svg>
+          </div>
+          <div className="flex-1">
+            <div className="rounded-2xl rounded-tl-none bg-bg-card/80 ring-1 ring-white/5 shadow-card p-4">
+              <div className="flex gap-1 text-slate-300">
+                <span className="animate-pulse">Thinking…</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function ChatComposer({ value, setValue, onSend, disabled }){
+      function handleKeyDown(e){
+        if(e.key === 'Enter' && !e.shiftKey){
+          e.preventDefault();
+          onSend();
+        }
+      }
+      return (
+        <div className="sticky bottom-0 left-0 right-0 bg-gradient-to-t from-bg via-bg/80 to-transparent pt-3">
+          <div className="flex gap-2 items-end">
+            <textarea
+              value={value}
+              onChange={e => setValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask a follow-up or paste a JD..."
+              rows={1}
+              className="flex-1 min-h-[44px] max-h-40 rounded-xl bg-bg-subtle/80 ring-1 ring-white/10 p-3 outline-none focus:ring-blue-400/40 resize-vertical"
+            />
+            <button onClick={onSend} disabled={disabled || !value.trim()}
+              className="inline-flex h-[44px] items-center gap-2 rounded-xl bg-blue-500/20 text-blue-200 ring-1 ring-blue-400/40 px-4 hover:bg-blue-500/30 disabled:opacity-60">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M8 5v14l11-7-11-7z" stroke="currentColor" strokeWidth="1.3"/></svg>
+              Send
+            </button>
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">Press Enter to send, Shift+Enter for a new line.</div>
+        </div>
+      );
+    }
+
+    // Fallback: extract ranker results so we can merge reasons if the agent omits them
+    function extractRankerMap(toolResults) {
+      const map = new Map();
+      if (!Array.isArray(toolResults)) return map;
+      for (const t of toolResults) {
+        if (t && t.toolName === 'ranker_score' && t.output && Array.isArray(t.output.ranked)) {
+          for (const r of t.output.ranked) {
+            if (r && r.id) map.set(String(r.id), r);
+          }
+        }
+      }
+      return map;
+    }
+
+    function MetricsBar({ pending }){
+      return (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+          <Badge>{pending ? 'running…' : 'ready'}</Badge>
+        </div>
+      );
+    }
+
+    function App(){
+      const [messages, setMessages] = useState([
+        { role: 'assistant', text: 'Paste a job description, toggle HRIS tools, and I will shortlist internal candidates with reasons.' }
+      ]);
+      const [toolsEnabled, setToolsEnabled] = useState(true);
+      const [topN] = useState(5);
+      const [pending, setPending] = useState(false);
+      
+      const [composer, setComposer] = useState('');
+      
+
+      const scrollerRef = useAutoScroll(messages);
+
+      async function run(promptText){
+        const textToSend = (promptText ?? composer).trim();
+        if(!textToSend) return;
+        const prompt = `Score and return top ${topN}.\n\n${textToSend}`;
+        setMessages(m => [...m, { role: 'user', text: textToSend }]);
+        setComposer('');
+        const tStart = performance.now();
+        setPending(true);
+        try{
+          const res = await fetch('/agent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt, toolsEnabled })
+          });
+          const json = await res.json();
+          const r = json.response || {};
+          const toolCalls = r.toolCalls || [];
+          const toolResults = r.toolResults || [];
+          const { mode, summary, candidates = [], next_steps = [], guidance } = r;
+          const text = summary || '';
+          const rankerMap = extractRankerMap(toolResults);
+          const mergedCandidates = (candidates || []).map(c => {
+            const fallback = rankerMap.get(c.id);
+            const reasons = Array.isArray(c.reasons) && c.reasons.length > 0
+              ? c.reasons
+              : (fallback?.reasons || fallback?.rationale || []);
+            const confidence = typeof c.confidence === 'number' ? c.confidence : (fallback?.confidence);
+            const score = typeof c.score === 'number' ? c.score : (fallback?.score);
+            return { ...c, reasons, confidence, score };
+          });
+          const latencySec = (performance.now() - tStart) / 1000;
+          const toolCallCount = typeof r.toolCallCount === 'number' ? r.toolCallCount : toolCalls.length;
+          setMessages(m => [...m, { role: 'assistant', text, candidates: mergedCandidates, nextSteps: next_steps, guidance, latencySec, toolCallCount, mode }]);
+        }catch(e){
+          setMessages(m => [...m, { role: 'assistant', text: `Error: ${e.message}` }]);
+        }finally{
+          setPending(false); setComposer('');
+        }
+      }
+
+      function sendFromComposer(){ if (!pending) run(composer); }
+
+      return (
+        <div className="mx-auto max-w-5xl p-4 md:p-6 flex flex-col gap-4 h-screen overflow-hidden">
+          <header className="flex items-center justify-between gap-3">
+            <h1 className="text-xl md:text-2xl font-semibold text-white">Internal Mobility Agent</h1>
+            <div className="flex items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-sm text-slate-300">
+                <input type="checkbox" className="h-4 w-4" checked={toolsEnabled} onChange={e => setToolsEnabled(e.target.checked)} />
+                <span>Use HRIS tools</span>
+              </label>
+              <MetricsBar pending={pending} />
+            </div>
+          </header>
+
+          <section className="rounded-2xl bg-bg-card/80 ring-1 ring-white/5 p-3 md:p-4 flex-1 flex flex-col overflow-hidden">
+            <h3 className="text-sm font-semibold text-white mb-3">Conversation</h3>
+            <div ref={scrollerRef} className="scrollbar flex-1 min-h-0 overflow-y-auto space-y-5 pr-2">
+              {messages.map((m, i) => m.role === 'user' ? (
+                <UserBubble key={i} text={m.text} />
+              ) : (
+                <AssistantBubble key={i} text={m.text} candidates={m.candidates} nextSteps={m.nextSteps} guidance={m.guidance} latencySec={m.latencySec} toolCallCount={m.toolCallCount} />
+              ))}
+              {pending && <TypingBubble />}
+            </div>
+            <div className="mt-3">
+              <ChatComposer value={composer} setValue={setComposer} onSend={sendFromComposer} disabled={pending} />
+            </div>
+          </section>
+          
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
+
+
